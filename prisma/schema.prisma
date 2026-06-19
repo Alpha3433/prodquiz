@@ -1,0 +1,228 @@
+// Prodquiz — Shopify-native product recommendation quiz platform.
+// Data model covers: shops, synced products, quizzes (with A/B variant groups),
+// questions/options with recommendation weights, sessions, leads, and analytics.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Shop — one row per installed Shopify store.
+// ---------------------------------------------------------------------------
+model Shop {
+  id          String   @id @default(cuid())
+  domain      String   @unique // e.g. my-store.myshopify.com
+  name        String?
+  accessToken String? // Shopify Admin API token (null in demo mode)
+  scope       String?
+  installedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Per-shop integration config
+  klaviyoApiKey String?
+  klaviyoListId String?
+
+  products Product[]
+  quizzes  Quiz[]
+  sessions QuizSession[]
+  leads    Lead[]
+  events   Event[]
+}
+
+// ---------------------------------------------------------------------------
+// Product — cached copy of a Shopify product used by the recommendation engine.
+// ---------------------------------------------------------------------------
+model Product {
+  id          String   @id @default(cuid())
+  shopId      String
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  shopifyId   String // Shopify product GID or numeric id as string
+  title       String
+  handle      String
+  description String?  @db.Text
+  imageUrl    String?
+  price       Float?
+  url         String?
+  productType String?
+  vendor      String?
+  tags        String[] @default([])
+  available   Boolean  @default(true)
+  syncedAt    DateTime @default(now())
+
+  @@unique([shopId, shopifyId])
+  @@index([shopId])
+}
+
+// ---------------------------------------------------------------------------
+// Quiz — a single quiz. Quizzes that share an experimentGroup are A/B variants.
+// ---------------------------------------------------------------------------
+model Quiz {
+  id          String     @id @default(cuid())
+  shopId      String
+  shop        Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  title       String
+  handle      String // url-safe slug, unique per shop
+  description String?
+  status      QuizStatus @default(DRAFT)
+
+  // Flexible config blobs (see lib/types.ts for shapes)
+  settings Json @default("{}") // capture config, results config, etc.
+  theme    Json @default("{}") // colors, fonts, button labels
+
+  // A/B testing: quizzes with the same experimentGroup are competing variants.
+  experimentGroup String? // null = standalone quiz
+  variantKey      String  @default("A")
+  trafficWeight   Int     @default(100) // relative weight for traffic split
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questions Question[]
+  sessions  QuizSession[]
+  leads     Lead[]
+  events    Event[]
+
+  @@unique([shopId, handle])
+  @@index([shopId])
+  @@index([experimentGroup])
+}
+
+enum QuizStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+// ---------------------------------------------------------------------------
+// Question — a step in a quiz.
+// ---------------------------------------------------------------------------
+model Question {
+  id       String       @id @default(cuid())
+  quizId   String
+  quiz     Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  order    Int          @default(0)
+  type     QuestionType @default(SINGLE)
+  title    String
+  subtitle String?
+  imageUrl String?
+  required Boolean      @default(true)
+  settings Json         @default("{}")
+
+  options Option[]
+
+  @@index([quizId])
+}
+
+enum QuestionType {
+  SINGLE // pick one
+  MULTI // pick many
+  EMAIL // capture email
+  PHONE // capture phone
+  TEXT // free text
+}
+
+// ---------------------------------------------------------------------------
+// Option — an answer choice. Carries the recommendation weighting.
+// ---------------------------------------------------------------------------
+model Option {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  order      Int      @default(0)
+  label      String
+  value      String? // optional machine value
+  imageUrl   String?
+
+  // Recommendation signal:
+  //  - weights: { "<product-tag>": <number> } added to products carrying that tag
+  //  - productIds: direct product boosts (Shopify ids)
+  //  - collectionHandles: boost products in these collections (by tag convention)
+  weights           Json     @default("{}")
+  productIds        String[] @default([])
+  collectionHandles String[] @default([])
+
+  // Optional branching: jump to this question id when chosen.
+  nextQuestionId String?
+
+  @@index([questionId])
+}
+
+// ---------------------------------------------------------------------------
+// QuizSession — one customer's run through a quiz.
+// ---------------------------------------------------------------------------
+model QuizSession {
+  id          String        @id @default(cuid())
+  quizId      String
+  quiz        Quiz          @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  shopId      String
+  shop        Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  variantKey  String        @default("A")
+  status      SessionStatus @default(IN_PROGRESS)
+  answers     Json          @default("[]") // [{ questionId, optionIds, text }]
+  recommendedProductIds String[] @default([])
+  referrer    String?
+  startedAt   DateTime      @default(now())
+  completedAt DateTime?
+
+  leads  Lead[]
+  events Event[]
+
+  @@index([quizId])
+  @@index([shopId])
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+// ---------------------------------------------------------------------------
+// Lead — zero-party data captured during a quiz (email / SMS opt-in).
+// ---------------------------------------------------------------------------
+model Lead {
+  id        String       @id @default(cuid())
+  shopId    String
+  shop      Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  quizId    String?
+  quiz      Quiz?        @relation(fields: [quizId], references: [id], onDelete: SetNull)
+  sessionId String?
+  session   QuizSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  email            String?
+  phone            String?
+  firstName        String?
+  marketingConsent Boolean @default(false)
+  data             Json    @default("{}") // zero-party answers keyed by question
+  syncedToKlaviyo  Boolean @default(false)
+  createdAt        DateTime @default(now())
+
+  @@index([shopId])
+  @@index([email])
+}
+
+// ---------------------------------------------------------------------------
+// Event — analytics funnel + revenue attribution.
+// ---------------------------------------------------------------------------
+model Event {
+  id         String       @id @default(cuid())
+  shopId     String
+  shop       Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  quizId     String?
+  quiz       Quiz?        @relation(fields: [quizId], references: [id], onDelete: SetNull)
+  sessionId  String?
+  session    QuizSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  variantKey String?
+  type       String // see EventType in lib/types.ts
+  value      Float? // e.g. order/line value for add_to_cart
+  payload    Json?
+  createdAt  DateTime     @default(now())
+
+  @@index([quizId, type])
+  @@index([shopId, createdAt])
+}
