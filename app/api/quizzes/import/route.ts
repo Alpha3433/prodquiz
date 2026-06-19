@@ -18,7 +18,7 @@ const optionSchema = z.object({
 });
 
 const questionSchema = z.object({
-  type: z.enum(["SINGLE", "MULTI", "EMAIL", "PHONE", "TEXT"]).default("SINGLE"),
+  type: z.enum(["SINGLE", "MULTI", "EMAIL", "PHONE", "TEXT", "CONTENT", "LOADING"]).default("SINGLE"),
   title: z.string(),
   subtitle: z.string().nullish(),
   imageUrl: z.string().nullish(),

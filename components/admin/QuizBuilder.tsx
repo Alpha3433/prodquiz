@@ -18,7 +18,7 @@ interface EditableOption {
   collectionHandles: string[];
 }
 interface EditableQuestion {
-  type: "SINGLE" | "MULTI" | "EMAIL" | "PHONE" | "TEXT";
+  type: "SINGLE" | "MULTI" | "EMAIL" | "PHONE" | "TEXT" | "CONTENT" | "LOADING";
   title: string;
   subtitle: string;
   imageUrl: string;
@@ -341,6 +341,8 @@ function QuestionCard({
                 <option value="EMAIL">Email input</option>
                 <option value="PHONE">Phone input</option>
                 <option value="TEXT">Text input</option>
+                <option value="CONTENT">Content slide</option>
+                <option value="LOADING">Loading screen</option>
               </select>
             </Field>
             <Field label="Required">
@@ -356,6 +358,14 @@ function QuestionCard({
           <Field label="Image URL (optional)">
             <input value={q.imageUrl} onChange={(e) => onChange({ imageUrl: e.target.value })} className={inputCls} placeholder="https://…" />
           </Field>
+
+          {(q.type === "CONTENT" || q.type === "LOADING") && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+              {q.type === "CONTENT"
+                ? "Content slide — uses the headline + subtitle above. Rich extras (testimonial, before/after, bullets, button text) are set via Import JSON."
+                : "Loading screen — uses the headline + subtitle above. Duration + the step checklist are set via Import JSON."}
+            </p>
+          )}
 
           {isChoice && (
             <div className="space-y-3">

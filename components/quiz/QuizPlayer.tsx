@@ -275,7 +275,7 @@ export default function QuizPlayer({ handle, shop, embed, preview }: Props) {
             </div>
           )}
 
-          {phase === "question" && current && (
+          {phase === "question" && current && current.type !== "CONTENT" && current.type !== "LOADING" && (
             <div>
               {current.imageUrl && (
                 <img src={current.imageUrl} alt="" className="mb-5 max-h-48 w-full rounded-xl object-cover" />
@@ -350,6 +350,19 @@ export default function QuizPlayer({ handle, shop, embed, preview }: Props) {
                 )}
               </div>
             </div>
+          )}
+
+          {phase === "question" && current && current.type === "CONTENT" && (
+            <ContentStep
+              current={current}
+              theme={t}
+              onBack={back}
+              onContinue={() => goToStep(qIndex + 1)}
+            />
+          )}
+
+          {phase === "question" && current && current.type === "LOADING" && (
+            <LoadingStep current={current} theme={t} onDone={() => goToStep(qIndex + 1)} />
           )}
 
           {phase === "capture" && settings && (
@@ -542,6 +555,215 @@ function CaptureForm({
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------------
+// Interstitial content slide (social proof, before/after, testimonial, offer).
+function ContentStep({
+  current,
+  theme,
+  onContinue,
+  onBack,
+}: {
+  current: { title: string; subtitle: string | null; imageUrl: string | null; settings: unknown };
+  theme?: QuizTheme;
+  onContinue: () => void;
+  onBack: () => void;
+}) {
+  const s = (current.settings ?? {}) as {
+    body?: string;
+    continueText?: string;
+    testimonial?: { quote?: string; author?: string; avatarUrl?: string; verified?: boolean };
+    beforeAfter?: {
+      beforeLabel?: string;
+      beforeValue?: string;
+      beforeImage?: string;
+      afterLabel?: string;
+      afterValue?: string;
+      afterImage?: string;
+    };
+    bullets?: string[];
+  };
+  const radius = theme?.cornerRadius ?? 12;
+  const primary = theme?.primaryColor ?? "#5b3df5";
+  const btnStyle: React.CSSProperties = {
+    background: primary,
+    color: theme?.buttonTextColor ?? "#fff",
+    borderRadius: radius,
+  };
+  const ba = s.beforeAfter;
+
+  return (
+    <div>
+      <h2 className="text-2xl font-bold sm:text-3xl">{current.title}</h2>
+      {current.subtitle && <p className="mt-3 text-base opacity-70">{current.subtitle}</p>}
+      {s.body && <p className="mt-3 text-sm opacity-70">{s.body}</p>}
+
+      <button
+        onClick={onContinue}
+        className="mt-6 w-full px-6 py-3.5 text-base font-semibold uppercase tracking-wide transition hover:opacity-90"
+        style={btnStyle}
+      >
+        {s.continueText || "Continue"}
+      </button>
+
+      {ba && (
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          <div className="overflow-hidden border" style={{ borderColor: "rgba(127,127,127,0.3)", borderRadius: radius }}>
+            <div className="px-3 py-2 text-center text-xs font-bold uppercase" style={{ background: "#fff", color: "#000" }}>
+              {ba.beforeLabel || "Before"}
+            </div>
+            {ba.beforeValue && <div className="px-3 py-2 text-center text-sm font-semibold">{ba.beforeValue}</div>}
+            {ba.beforeImage && <img src={ba.beforeImage} alt="" className="aspect-[3/4] w-full object-cover" />}
+          </div>
+          <div className="overflow-hidden border" style={{ borderColor: primary, borderRadius: radius }}>
+            <div className="px-3 py-2 text-center text-xs font-bold uppercase" style={{ background: primary, color: theme?.buttonTextColor ?? "#fff" }}>
+              {ba.afterLabel || "After"}
+            </div>
+            {ba.afterValue && (
+              <div className="px-3 py-2 text-center text-sm font-semibold" style={{ color: primary }}>{ba.afterValue}</div>
+            )}
+            {ba.afterImage && <img src={ba.afterImage} alt="" className="aspect-[3/4] w-full object-cover" />}
+          </div>
+        </div>
+      )}
+
+      {current.imageUrl && !ba && (
+        <img src={current.imageUrl} alt="" className="mt-6 w-full rounded-xl object-cover" />
+      )}
+
+      {s.bullets && s.bullets.length > 0 && (
+        <ul className="mt-5 space-y-2 text-sm">
+          {s.bullets.map((b, i) => (
+            <li key={i} className="flex items-start gap-2">
+              <span style={{ color: primary }}>✓</span>
+              <span className="opacity-80">{b}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {s.testimonial?.quote && (
+        <div className="mt-6 flex gap-3 p-4" style={{ background: "rgba(127,127,127,0.12)", borderRadius: radius }}>
+          {s.testimonial.avatarUrl && (
+            <img src={s.testimonial.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+          )}
+          <div>
+            <p className="text-sm italic opacity-90">&ldquo;{s.testimonial.quote}&rdquo;</p>
+            {s.testimonial.author && (
+              <p className="mt-1 text-xs font-semibold">
+                {s.testimonial.author}
+                {s.testimonial.verified ? " ✓" : ""}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 text-center">
+        <button onClick={onBack} className="text-sm opacity-60 hover:opacity-100">
+          ← Back
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Animated "analyzing / building your profile" transition screen.
+function LoadingStep({
+  current,
+  theme,
+  onDone,
+}: {
+  current: { title: string; subtitle: string | null; settings: unknown };
+  theme?: QuizTheme;
+  onDone: () => void;
+}) {
+  const s = (current.settings ?? {}) as { duration?: number; steps?: string[] };
+  const duration = Number(s.duration) || 2800;
+  const steps = Array.isArray(s.steps) ? s.steps : [];
+  const [progress, setProgress] = useState(0);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  const primary = theme?.primaryColor ?? "#5b3df5";
+
+  useEffect(() => {
+    const start = Date.now();
+    const id = setInterval(() => {
+      const p = Math.min(100, Math.round(((Date.now() - start) / duration) * 100));
+      setProgress(p);
+      if (p >= 100) {
+        clearInterval(id);
+        setTimeout(() => onDoneRef.current(), 350);
+      }
+    }, 40);
+    return () => clearInterval(id);
+  }, [duration]);
+
+  const R = 52;
+  const C = 2 * Math.PI * R;
+  const offset = C * (1 - progress / 100);
+  const reached = steps.length ? Math.ceil((progress / 100) * steps.length) : 0;
+
+  return (
+    <div className="py-6 text-center">
+      <h2 className="text-xl font-bold sm:text-2xl">{current.title}</h2>
+      {current.subtitle && <p className="mx-auto mt-2 max-w-md text-sm opacity-70">{current.subtitle}</p>}
+
+      {steps.length === 0 ? (
+        <div className="mt-8 flex justify-center">
+          <div className="relative h-32 w-32">
+            <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r={R} fill="none" stroke="rgba(127,127,127,0.2)" strokeWidth="8" />
+              <circle
+                cx="60"
+                cy="60"
+                r={R}
+                fill="none"
+                stroke={primary}
+                strokeWidth="8"
+                strokeLinecap="round"
+                strokeDasharray={C}
+                strokeDashoffset={offset}
+                style={{ transition: "stroke-dashoffset 0.1s linear" }}
+              />
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center text-2xl font-bold">{progress}%</div>
+          </div>
+        </div>
+      ) : (
+        <div className="mx-auto mt-8 max-w-sm space-y-3 text-left">
+          {steps.map((step, i) => {
+            const done = i < reached - 1 || progress >= 100;
+            const active = i === reached - 1 && progress < 100;
+            return (
+              <div
+                key={i}
+                className="flex items-center gap-3 px-4 py-3 transition"
+                style={{
+                  background: done || active ? `${primary}1f` : "rgba(127,127,127,0.08)",
+                  borderRadius: theme?.cornerRadius ?? 12,
+                  opacity: done || active ? 1 : 0.5,
+                }}
+              >
+                <span
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-xs"
+                  style={{
+                    background: done ? primary : "transparent",
+                    border: done ? "none" : `2px solid ${primary}`,
+                    color: "#fff",
+                  }}
+                >
+                  {done ? "✓" : ""}
+                </span>
+                <span className="text-sm font-medium">{step}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

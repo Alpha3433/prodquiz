@@ -124,6 +124,8 @@ enum QuestionType {
   EMAIL // capture email
   PHONE // capture phone
   TEXT // free text
+  CONTENT // interstitial slide (social proof, before/after, testimonial)
+  LOADING // animated "analyzing/building your profile" transition
 }
 
 // ---------------------------------------------------------------------------
