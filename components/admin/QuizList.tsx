@@ -27,6 +27,7 @@ export default function QuizList({
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [embedFor, setEmbedFor] = useState<QuizRow | null>(null);
+  const [showImport, setShowImport] = useState(false);
 
   async function createQuiz() {
     const title = window.prompt("Quiz name", "New product quiz");
@@ -67,7 +68,13 @@ export default function QuizList({
 
   return (
     <div>
-      <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex justify-end gap-2">
+        <button
+          onClick={() => setShowImport(true)}
+          className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+        >
+          Import
+        </button>
         <button
           onClick={createQuiz}
           disabled={busy === "new"}
@@ -170,6 +177,82 @@ export default function QuizList({
       {embedFor && (
         <EmbedModal quiz={embedFor} appUrl={appUrl} shopDomain={shopDomain} onClose={() => setEmbedFor(null)} />
       )}
+
+      {showImport && (
+        <ImportModal
+          onClose={() => setShowImport(false)}
+          onImported={(id) => {
+            setShowImport(false);
+            router.push(`/admin/quizzes/${id}`);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ImportModal({
+  onClose,
+  onImported,
+}: {
+  onClose: () => void;
+  onImported: (quizId: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function submit() {
+    setErr("");
+    let payload: unknown;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      setErr("That isn't valid JSON. Paste the quiz definition exactly as provided.");
+      return;
+    }
+    setBusy(true);
+    const res = await fetch("/api/quizzes/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    setBusy(false);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setErr(data.error || "Import failed");
+      return;
+    }
+    onImported(data.quiz.id);
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      <div className="w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="text-lg font-bold text-gray-900">Import a quiz</h3>
+        <p className="mt-1 text-sm text-gray-500">
+          Paste a quiz definition (JSON). It'll be created as a draft you can edit and publish.
+        </p>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder='{ "title": "My quiz", "questions": [ ... ] }'
+          className="mt-4 h-64 w-full rounded-lg border border-gray-300 p-3 font-mono text-xs focus:border-brand focus:outline-none"
+        />
+        {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
+        <div className="mt-4 flex justify-end gap-2">
+          <button onClick={onClose} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium">
+            Cancel
+          </button>
+          <button
+            onClick={submit}
+            disabled={busy || !text.trim()}
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50"
+          >
+            {busy ? "Importing…" : "Import quiz"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
