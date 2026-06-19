@@ -18,6 +18,9 @@
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
+  "engines": {
+    "node": ">=18.18.0"
+  },
   "dependencies": {
     "@prisma/client": "^5.18.0",
     "nanoid": "^5.0.7",

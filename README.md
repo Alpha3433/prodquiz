@@ -168,9 +168,29 @@ public/widget.js         Storefront embed loader
 
 ## Deploying to production
 
-- Host on Vercel/Render/Fly with a managed Postgres (e.g. Neon, Supabase, RDS).
+### Render (one-click via Blueprint)
+
+This repo includes `render.yaml`, which provisions the web service **and** Postgres
+together and links them automatically.
+
+1. **Render Dashboard → New → Blueprint** → connect this repo (it auto-detects `render.yaml`).
+2. Render creates `prodquiz` (web) + `prodquiz-db` (Postgres) and runs the first build
+   (`npm install && npm run build && npx prisma db push`).
+3. Copy the service URL (e.g. `https://prodquiz-xxxx.onrender.com`) and set these in the
+   service's **Environment** tab, then redeploy:
+   - `APP_URL` = your Render URL
+   - `SHOPIFY_API_KEY` = your Shopify app Client ID
+   - `SHOPIFY_API_SECRET` = your Shopify app Secret
+4. In your Shopify app, set **App URL** `…/api/auth` and **redirect** `…/api/auth/callback`,
+   then install via `…/api/auth?shop=YOUR-STORE.myshopify.com`.
+
+> The `free` Postgres and web plans are time-limited / cold-start. Upgrade both to a paid
+> tier before going live on a real store.
+
+### Other hosts (Vercel + Neon, Fly, your own server)
+
 - Set all env vars (`DATABASE_URL`, `APP_URL`, `APP_SECRET`, Shopify keys, `DEV_MODE=false`).
-- Run `npm run db:migrate` (or `prisma migrate deploy`) against the prod DB.
+- Sync the schema against the prod DB: `npx prisma db push` (or `prisma migrate deploy`).
 - `npm run build && npm start`.
 
 ---
